@@ -111,7 +111,13 @@ class LSTMAutoencoder:
         }
         loss_fn = loss_map.get(self.config.loss, losses.MeanSquaredError())
         metric_fn = metric_map.get(self.config.loss, metrics.MeanSquaredError())
-        opt = optimizers.Adam(learning_rate=self.config.learning_rate)
+
+        # Optimizer with gradient clipping to prevent exploding gradients in LSTM
+        opt = optimizers.Adam(
+            learning_rate=self.config.learning_rate,
+            clipnorm=1.0  # Clip gradients by norm
+        )
+
         self.model.compile(optimizer=opt, loss=loss_fn, metrics=[metric_fn])
 
     def fit(
@@ -136,6 +142,24 @@ class LSTMAutoencoder:
                     mode="min",
                     patience=patience,
                     restore_best_weights=True,
+                ),
+                callbacks.ReduceLROnPlateau(
+                    monitor="val_loss",
+                    factor=0.5,
+                    patience=max(2, patience // 2),
+                    min_lr=1e-6,
+                    verbose=1
+                )
+            ]
+        else:
+            # If no validation data, still use LR scheduler on train loss
+            cbs = [
+                callbacks.ReduceLROnPlateau(
+                    monitor="loss",
+                    factor=0.5,
+                    patience=max(2, patience // 2),
+                    min_lr=1e-6,
+                    verbose=1
                 )
             ]
 
